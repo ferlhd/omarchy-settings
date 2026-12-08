@@ -112,6 +112,12 @@ copy_to_repo() {
 
 add_path() {
   local input=$1 abs rel src srel
+  case $input in
+    "~") input=$HOME ;;
+    "~/"*) input="$HOME/${input#\~/}" ;;
+    /*) ;;
+    *) input="$HOME/$input" ;;
+  esac
   abs=$(realpath -m -- "$input")
   [[ $abs == "$HOME"/* ]] || die "not inside HOME: $input"
   rel=${abs#"$HOME"/}
