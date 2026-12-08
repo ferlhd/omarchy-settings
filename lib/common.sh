@@ -51,6 +51,7 @@ backup_path() {
   mkdir -p -- "$(dirname -- "$dest")"
   cp -a -- "$target" "$dest"
   BACKUP_CREATED=1
+  say "Backed up $target -> $dest"
 }
 
 prepare_target() {
