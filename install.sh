@@ -1,186 +1,144 @@
 #!/usr/bin/env bash
-# Omarchy universal clipboard fix: Super+C / Super+V (and Super+A / Super+X)
-# with a non-Latin keyboard layout active (e.g. Russian).
-# https://github.com/ferlhd/omarchy-universal-clipboard-fix
+# One-shot installer for the Omarchy settings repository.
+#
+# Run from a checkout:
+#   ./install.sh
+#
+# Or let it fetch the repository first:
+#   curl -fsSL https://raw.githubusercontent.com/ferlhd/omarchy-settings/main/install.sh | bash
 set -euo pipefail
 
-BEGIN_MARK='-- >>> omarchy universal clipboard fix >>>'
-END_MARK='-- <<< omarchy universal clipboard fix <<<'
+REPO_URL_DEFAULT="https://github.com/ferlhd/omarchy-settings.git"
+DATA_DIR_DEFAULT="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-settings"
 
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
-TARGET="$CONFIG_DIR/hypr/bindings.lua"
-BACKUP="$TARGET.bak.$(date +%Y%m%d%H%M%S)"
+fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
+info() { printf '%s\n' "$*"; }
+
+self="${BASH_SOURCE[0]:-}"
+script_dir=""
+if [[ -n $self && -f $self ]]; then
+  script_dir=$(cd -- "$(dirname -- "$self")" && pwd)
+fi
+
+if [[ -n $script_dir && -f "$script_dir/lib/common.sh" && -d "$script_dir/settings" ]]; then
+  REPO_DIR=$script_dir
+else
+  command -v git >/dev/null 2>&1 || fail "git is required to fetch the settings repository"
+  data_dir="${OMARCHY_SETTINGS_DIR:-$DATA_DIR_DEFAULT}"
+  repo_url="${OMARCHY_SETTINGS_REPO_URL:-$REPO_URL_DEFAULT}"
+
+  if [[ -d $data_dir/.git ]]; then
+    info "Updating $data_dir"
+    if ! git -C "$data_dir" pull --ff-only --quiet; then
+      info "warning: could not update $data_dir; using the existing checkout" >&2
+    fi
+  elif [[ -e $data_dir ]]; then
+    fail "$data_dir exists but is not a git checkout"
+  else
+    info "Cloning $repo_url"
+    mkdir -p -- "$(dirname -- "$data_dir")"
+    git clone --depth 1 -- "$repo_url" "$data_dir" || fail "could not clone $repo_url"
+  fi
+
+  REPO_DIR=$data_dir
+  export REPO_DIR
+  exec bash "$data_dir/install.sh" "$@"
+fi
+
+export REPO_DIR
+source "$REPO_DIR/lib/common.sh"
 
 usage() {
   cat <<'EOF'
-Usage: install.sh [--install | --uninstall]
+Usage: install.sh [options]
 
-  --install     (default) add the fix to ~/.config/hypr/bindings.lua
-  --uninstall   remove the fix, restoring Omarchy's default bindings
-  -h, --help    show this help
+Applies the settings in settings/ to $HOME and then runs the modules.
 
-The script is idempotent: re-running it replaces its own block instead of
-adding a second one, and it backs up bindings.lua before touching it.
+Options:
+  -n, --dry-run       Show what would change; change nothing.
+      --link          Symlink settings into place instead of copying them.
+      --no-modules    Do not run modules.
+      --no-reload     Do not reload Hyprland or restart the Omarchy shell.
+      --only NAME     Run only matching module(s); may be repeated.
+      --list          List managed settings and modules.
+      --force         Apply even if Omarchy is not detected.
+  -h, --help          Show this help.
+
+Existing files are backed up under:
+  ${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-settings/backups/<timestamp>/
+
+When this script is piped from curl, it first clones the repository into:
+  ${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-settings
 EOF
 }
 
-mode=install
-case "${1:-}" in
-  '' | install | --install) mode=install ;;
-  uninstall | --uninstall) mode=uninstall ;;
-  -h | --help | help)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "Unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
-esac
+DRY_RUN=0
+MODE=copy
+RUN_MODULES=1
+RELOAD=1
+FORCE=0
+LIST=0
+ONLY=()
 
-if [ ! -f "$TARGET" ]; then
-  echo "error: $TARGET not found." >&2
-  echo "       This fix is for Omarchy 4.x, which configures Hyprland in Lua." >&2
-  exit 1
-fi
+while (($#)); do
+  case $1 in
+    -n | --dry-run) DRY_RUN=1 ;;
+    --link) MODE=link ;;
+    --no-modules) RUN_MODULES=0 ;;
+    --no-reload) RELOAD=0 ;;
+    --only)
+      shift
+      (($#)) || fail "--only requires a module name"
+      ONLY+=("$1")
+      ;;
+    --force) FORCE=1 ;;
+    --list) LIST=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      fail "unknown option: $1 (try --help)"
+      ;;
+  esac
+  shift
+done
 
-tmp="$(mktemp "${TMPDIR:-/tmp}/omarchy-clipboard-fix.XXXXXX")"
-new="$(mktemp "${TMPDIR:-/tmp}/omarchy-clipboard-fix.XXXXXX")"
-trap 'rm -f "$tmp" "$new"' EXIT
+export DRY_RUN MODE RUN_MODULES
 
-# awk that drops every line between the two markers, including older copies of
-# the block left by an earlier version of this script.
-strip_block() {
-  awk -v begin="$BEGIN_MARK" -v end="$END_MARK" '
-    $0 == begin { skip = 1; next }
-    $0 == end   { skip = 0; next }
-    !skip
-  ' "$1"
-}
-
-# Drop trailing blank lines so repeated runs produce a byte-identical file.
-normalize() {
-  awk '{ lines[NR] = $0 } END { last = NR; while (last > 0 && lines[last] == "") last--; for (i = 1; i <= last; i++) print lines[i] }'
-}
-
-write_block() {
-  cat <<'LUA'
-
--- >>> omarchy universal clipboard fix >>>
--- https://github.com/ferlhd/omarchy-universal-clipboard-fix
--- Omarchy's default universal copy/paste binds (default/hypr/bindings/
--- clipboard.lua) send keysym names such as "C" and "V". Hyprland 0.57 resolves
--- a keysym by scanning the keymap for the symbol the *active layout group*
--- produces, so with a non-Latin group selected (e.g. Russian) nothing matches
--- and every press fails with:
---   Runtime error in lua: send_key_state: key not found
--- Sending the physical keycode instead works in every layout group, exactly
--- like the Ctrl+C / Ctrl+V a user of that layout would press.
-local function ocf_is_terminal()
-  local window = hl.get_active_window()
-  if not window then
-    return false
-  end
-
-  for _, tag in ipairs(window.tags or {}) do
-    if tag:gsub("%*$", "") == "terminal" then
-      return true
-    end
-  end
-
-  return false
-end
-
-local function ocf_send_keycode(mods, keycode)
-  return function()
-    local key = "code:" .. keycode
-    hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = key, state = "down" }))
-    hl.timer(function()
-      hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = key, state = "up" }))
-    end, { timeout = 50, type = "oneshot" })
-  end
-end
-
--- XKB keycodes on the standard evdev keymap: A 38, X 53, C 54, V 55.
-local function ocf_shortcut(keycode)
-  return function()
-    if ocf_is_terminal() then
-      ocf_send_keycode("CTRL SHIFT", keycode)()
-    else
-      ocf_send_keycode("CTRL", keycode)()
-    end
-  end
-end
-
-o.rebind("SUPER + A", "Select all", ocf_shortcut(38))
-o.rebind("SUPER + C", "Universal copy", ocf_shortcut(54))
-o.rebind("SUPER + V", "Universal paste", ocf_shortcut(55))
-o.rebind("SUPER + X", "Universal cut", ocf_shortcut(53))
-
--- Scripts paste with `hyprctl dispatch 'o.universal_paste'`; keep that working
--- under a non-Latin layout as well.
-o.universal_paste = ocf_shortcut(55)
--- <<< omarchy universal clipboard fix <<<
-LUA
-}
-
-strip_block "$TARGET" | normalize >"$tmp"
-
-if [ "$mode" = install ]; then
-  {
-    cat "$tmp"
-    write_block
-  } >"$new"
-else
-  cp "$tmp" "$new"
-fi
-
-if cmp -s "$new" "$TARGET"; then
-  if [ "$mode" = install ]; then
-    echo "Already applied: $TARGET is up to date."
-  else
-    echo "Nothing to remove: $TARGET has no fix block."
-  fi
+if ((LIST)); then
+  list_managed
   exit 0
 fi
 
-cp -p "$TARGET" "$BACKUP"
-cat "$new" >"$TARGET"
-echo "Updated $TARGET"
-echo "Backup:  $BACKUP"
+[[ ${EUID:-$(id -u)} -ne 0 ]] || fail "run this as your user, not with sudo or as root"
+[[ -n ${HOME:-} && -d ${HOME:-} ]] || fail "HOME is not a directory"
 
-reload_hyprland() {
-  if ! command -v hyprctl >/dev/null 2>&1 || ! hyprctl version >/dev/null 2>&1; then
-    echo "Hyprland is not running; the change takes effect at next login."
-    return 0
-  fi
-
-  hyprctl reload >/dev/null || true
-  sleep 0.5
-
-  local errors
-  errors="$(hyprctl configerrors 2>/dev/null || true)"
-  if [ -n "$errors" ]; then
-    echo "warning: Hyprland reported config errors:" >&2
-    printf '%s\n' "$errors" >&2
-    echo "Restore with: cp '$BACKUP' '$TARGET'" >&2
-    return 1
-  fi
-
-  echo "Hyprland reloaded, no config errors."
-}
-
-reload_hyprland
-
-if [ "$mode" = install ]; then
-  cat <<'EOF'
-
-Done. Super+C / Super+V / Super+A / Super+X now work with any layout group.
-Try copying in a Russian-layout window and pasting into a terminal and a
-browser; the "send_key_state: key not found" notifications should be gone.
-
-If you ever run `omarchy refresh hyprland`, bindings.lua is reset: re-run this
-script to apply the fix again.
-EOF
+if ! is_omarchy && ((FORCE == 0)); then
+  fail "Omarchy was not found (no /usr/share/omarchy). Use --force to apply anyway."
 fi
+
+[[ -d $SETTINGS_DIR ]] || fail "settings directory not found: $SETTINGS_DIR"
+
+if ((DRY_RUN)); then
+  say "Omarchy settings from $REPO_DIR (dry run, mode: $MODE)"
+else
+  say "Omarchy settings from $REPO_DIR (mode: $MODE)"
+fi
+
+apply_settings
+say "Setting files handled: $SETTINGS_APPLIED"
+
+if ((RUN_MODULES)); then
+  run_modules "${ONLY[@]}"
+fi
+
+if ((RELOAD)); then
+  reload_desktop
+fi
+
+if [[ $BACKUP_CREATED -eq 1 ]]; then
+  say "Backups: $BACKUP_DIR"
+fi
+
+say "Done."

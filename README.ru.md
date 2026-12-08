@@ -1,93 +1,107 @@
-# omarchy-universal-clipboard-fix
+# omarchy-settings
 
-Исправляет **Super+C / Super+V** (и **Super+A / Super+X**) в Omarchy, когда
-включена нелатинская раскладка — русская, украинская, болгарская, греческая и т.д.
+Мои личные настройки [Omarchy](https://omarchy.org/) в одном репозитории,
+которые ставятся на свежую систему одной командой.
 
-## Симптом
+Раньше репозиторий назывался `omarchy-universal-clipboard-fix`. Фикс
+universal copy/paste никуда не делся — теперь это модуль
+`modules/10-clipboard-fix.sh`.
 
-В зависимости от активного окна на каждое нажатие появляется одно или два
-уведомления:
+## Быстрый старт
 
-```
-Runtime error in lua:
-=[C]:-1: send_key_state: key not found
-```
-
-…и ничего не копируется и не вставляется.
-
-## Причина
-
-Штатные бинды universal copy/paste в Omarchy
-(`/usr/share/omarchy/default/hypr/bindings/clipboard.lua`) отправляют **имена
-keysym**:
-
-```lua
-o.bind("SUPER + C", "Universal copy", universal_clipboard_shortcut("CTRL", "C", "CTRL SHIFT", "C"))
-o.bind("SUPER + V", "Universal paste", o.universal_paste)
-```
-
-Hyprland 0.57 ищет code для keysym (`src/keybinds/Resolver.cpp`), перебирая
-кейкоды и сравнивая с символом, который даёт **текущая активная группа
-раскладки**. В русской группе клавиши C и V дают `Cyrillic_es` / `Cyrillic_em`,
-поэтому ни один кейкод не совпадает с `c` / `v` и dispatch падает с
-`key not found`.
-
-Воспроизведение без клавиатуры (выбрана русская раскладка):
+На свежей Omarchy:
 
 ```console
-$ hyprctl dispatch "hl.dsp.send_key_state({mods='CTRL', key='C', state='down'})"
-error: =[C]:-1: send_key_state: key not found
-
-$ hyprctl dispatch "hl.dsp.send_key_state({mods='CTRL', key='code:54', state='down'})"
-ok
+curl -fsSL https://raw.githubusercontent.com/ferlhd/omarchy-settings/main/install.sh | bash
 ```
 
-## Что делает фикс
-
-Скрипт переопределяет Super+A/C/V/X так, чтобы они отправляли **физические
-кейкоды** вместо имён keysym. Значения `code:` резолвер возвращает как есть,
-поэтому фикс работает в любой группе раскладки. В терминалах по-прежнему
-Ctrl+Shift+C/V, в остальных окнах Ctrl+C/V, а `o.universal_paste` продолжает
-работать для скриптов, которые вызывают `hyprctl dispatch 'o.universal_paste'`.
-
-## Установка
+Скрипт склонирует репозиторий в `~/.local/share/omarchy-settings` и применит
+настройки. Если хочется сначала посмотреть или работать из клона:
 
 ```console
-curl -fsSL https://raw.githubusercontent.com/ferlhd/omarchy-universal-clipboard-fix/main/install.sh | bash
-```
-
-или из клона:
-
-```console
+git clone https://github.com/ferlhd/omarchy-settings.git
+cd omarchy-settings
+./install.sh --dry-run
 ./install.sh
 ```
 
-Скрипт дописывает в `~/.config/hypr/bindings.lua` один помеченный блок (сначала
-делает резервную копию), перезагружает Hyprland и проверяет
-`hyprctl configerrors`. Повторный запуск заменяет блок, а не дублирует его.
+`install.sh` можно запускать повторно: одинаковые файлы не трогаются, а всё
+остальное перед заменой уходит в резервную копию.
 
-Чтобы применять фикс при установке Omarchy, добавьте строку с `curl` в свой
-post-install-скрипт или скрипт первого входа.
+## Что применяется
 
-## Удаление
+Содержимое `settings/` повторяет структуру `$HOME`:
+
+| Область | Файлы |
+| --- | --- |
+| Hyprland | `~/.config/hypr/hyprland.lua`, `bindings.lua`, `input.lua`, `monitors.lua`, `looknfeel.lua`, `autostart.lua`, `keymap.xkb`, `xdph.conf`, `hyprsunset.conf` |
+| Omarchy shell | `~/.config/omarchy/shell.json`, `shell.toml`, `extensions/omarchy-menu.jsonc`, `keyboard-layouts`, `branding/`, `hooks/theme-set.d/10-owe-sync` |
+| Терминалы | foot, Alacritty, Kitty, Ghostty |
+| Shell и TUI | `.bashrc`, Starship, tmux, btop, Neovim |
+| Ввод | раскладка `us,ru`, настройки Fcitx5 |
+| Интеграция с системой | MIME-обработчики, флаги Chrome/Chromium, порталы, правила WirePlumber |
+
+Модуль `10-clipboard-fix.sh` переназначает `Super+A/C/V/X` на физические
+кейкоды, чтобы universal copy/paste работал при включённой русской (или любой
+другой нелатинской) раскладке. Он идемпотентен и заменяет блок, оставшийся от
+старого отдельного установщика.
+
+## Как сохранять изменения обратно
+
+Редактируй живые файлы в `~/.config` как обычно, затем переноси их обратно в
+репозиторий:
 
 ```console
-curl -fsSL https://raw.githubusercontent.com/ferlhd/omarchy-universal-clipboard-fix/main/install.sh | bash -s -- --uninstall
+./capture.sh
+git diff
+git add -A
+git commit -m "Update settings"
+git push
 ```
 
-или `./install.sh --uninstall`. Блок удаляется, возвращаются штатные бинды
-Omarchy (резервная копия остаётся рядом с `bindings.lua`).
+Чтобы начать отслеживать новый файл или каталог:
+
+```console
+./capture.sh --add ~/.config/some-app/config.toml
+```
+
+`capture.sh` обновляет все файлы, которые уже есть в `settings/`. Перед
+сохранением `bindings.lua` он вырезает блок clipboard-фикса: этим блоком
+управляет модуль, а не сохранённый dotfile.
+
+## Опции
+
+| Команда | Что делает |
+| --- | --- |
+| `./install.sh` | Применить все настройки и выполнить модули |
+| `./install.sh --dry-run` | Показать изменения, ничего не записывая |
+| `./install.sh --link` | Симлинки вместо копирования (кроме `bindings.lua`, который правит модуль) |
+| `./install.sh --no-modules` | Только скопировать настройки, без `modules/` |
+| `./install.sh --only clipboard-fix` | Выполнить только подходящие модули |
+| `./install.sh --list` | Показать список файлов и модулей |
+| `./install.sh --no-reload` | Не перезагружать Hyprland и shell |
+| `./capture.sh` | Сохранить текущие версии из `$HOME` обратно в репозиторий |
+
+Резервные копии лежат в
+`${XDG_STATE_HOME:-~/.local/state}/omarchy-settings/backups/<timestamp>/`
+с теми же путями, что и в `$HOME`. Для восстановления просто скопируй файл
+обратно; ничего не удаляется.
 
 ## Заметки
 
 - Проверено на Omarchy 4.6.0 / Hyprland 0.57.2.
-- Предполагается стандартная evdev-раскладка, где A/X/C/V — это XKB-кейкоды
-  38/53/54/55. Для переназначенных клавиатур (например, Dvorak) нужны свои.
-- `omarchy refresh hyprland` сбрасывает `bindings.lua` — после этого запустите
-  скрипт снова.
-- Настоящий баг в Hyprland: резолвер должен искать keysym по всем группам и
-  уровням раскладки, а не только в активном состоянии. Когда это исправят
-  апстримом, блок можно удалить (или оставить — он остаётся рабочим).
+- `omarchy refresh hyprland` сбрасывает `~/.config/hypr/bindings.lua`; после
+  этого запусти `./install.sh` (или модуль clipboard-фикса) снова.
+- Часть настроек зависит от машины: выбор мониторов, настройки monitor panel,
+  правило WirePlumber для колонок KEF и виджеты в `shell.json`. Убери или
+  поправь то, что не подходит другой машине.
+- `shell.json` ссылается на необязательные виджеты
+  `io.github.blazeeers.omavpn` и `superwhisper.panel`. Их нужно ставить
+  отдельно, если нужен точно такой же бар.
+- Токены, ключи и кэши приложений здесь не хранятся. Перед коммитом нового
+  файла через `capture.sh --add` проверь, нет ли в нём секретов.
+- Фикс clipboard обходит ограничение резолвера Hyprland 0.57. После исправления
+  в upstream он не ломается, но модуль можно убрать.
 
 ## Лицензия
 
