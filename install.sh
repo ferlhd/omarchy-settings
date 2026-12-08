@@ -14,6 +14,9 @@ DATA_DIR_DEFAULT="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-settings"
 fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
 info() { printf '%s\n' "$*"; }
 
+[[ ${EUID:-$(id -u)} -ne 0 ]] || fail "run this as your user, not with sudo or as root"
+[[ -n ${HOME:-} && -d ${HOME:-} ]] || fail "HOME is not a directory"
+
 self="${BASH_SOURCE[0]:-}"
 script_dir=""
 if [[ -n $self && -f $self ]]; then
@@ -110,9 +113,6 @@ if ((LIST)); then
   list_managed
   exit 0
 fi
-
-[[ ${EUID:-$(id -u)} -ne 0 ]] || fail "run this as your user, not with sudo or as root"
-[[ -n ${HOME:-} && -d ${HOME:-} ]] || fail "HOME is not a directory"
 
 if ! is_omarchy && ((FORCE == 0)); then
   fail "Omarchy was not found (no /usr/share/omarchy). Use --force to apply anyway."
