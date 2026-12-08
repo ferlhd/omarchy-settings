@@ -35,7 +35,8 @@ Everything lives under `settings/` and mirrors `$HOME`:
 | Area | Files |
 | --- | --- |
 | Hyprland | `~/.config/hypr/hyprland.lua`, `bindings.lua`, `input.lua`, `monitors.lua`, `looknfeel.lua`, `autostart.lua`, `keymap.xkb`, `xdph.conf`, `hyprsunset.conf` |
-| Omarchy shell | `~/.config/omarchy/shell.json`, `shell.toml`, `extensions/omarchy-menu.jsonc`, `keyboard-layouts`, `branding/`, `hooks/theme-set.d/10-owe-sync` |
+| Omarchy shell | `~/.config/omarchy/shell.json`, `shell.toml`, `extensions/omarchy-menu.jsonc`, `keyboard-layouts`, `caps-lock.conf`, `branding/`, `hooks/theme-set.d/10-owe-sync` |
+| Caps Lock | `~/.config/omarchy/caps-lock.conf`, the `<CAPS>` mapping in `keymap.xkb`, and `input.lua` |
 | Terminals | foot, Alacritty, Kitty, Ghostty |
 | Shell and TUIs | `.bashrc`, Starship, tmux, btop, Neovim |
 | Input | the `us,ru` keymap, Fcitx5 configuration |
@@ -45,6 +46,15 @@ The module `10-clipboard-fix.sh` rebinds `Super+A/C/V/X` to physical keycodes, s
 universal copy/paste keeps working when Russian (or another non-Latin layout)
 is active. It is idempotent and replaces the block left by the old standalone
 installer.
+
+The module `20-caps-lock.sh` keeps **Caps Lock as a layout switch**: it maps
+`<CAPS>` to `ISO_Next_Group`, so Caps Lock switches between `us` and `ru` from
+`~/.config/omarchy/keyboard-layouts` and never acts as Caps Lock — not even with
+Shift held. The setting is recorded in `~/.config/omarchy/caps-lock.conf`
+(`CAPS_LOCK_MODE=layout`). It also restores the `kb_file` reference in
+`input.lua` after `omarchy refresh hyprland` resets that file. If you change the
+layout list, regenerate `keymap.xkb` as described in its header; the module then
+restores the `<CAPS>` line.
 
 ## Saving changes back
 
@@ -75,7 +85,7 @@ owned by the module, not by the stored dotfile.
 | --- | --- |
 | `./install.sh` | Apply all settings and run modules |
 | `./install.sh --dry-run` | Print what would change; write nothing |
-| `./install.sh --link` | Symlink settings instead of copying (except `bindings.lua`, which a module edits) |
+| `./install.sh --link` | Symlink settings instead of copying (files that modules edit are copied) |
 | `./install.sh --no-modules` | Copy settings only; skip `modules/` |
 | `./install.sh --only clipboard-fix` | Run only matching module(s) |
 | `./install.sh --list` | List managed files and modules |

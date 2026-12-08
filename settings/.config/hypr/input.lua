@@ -4,6 +4,8 @@
 -- Caps Lock switches between the layouts in ~/.config/omarchy/keyboard-layouts
 -- (currently English and Russian) and has no Caps Lock function at all, not
 -- even with Shift held: keymap.xkb maps that key to ISO_Next_Group only.
+-- The mode is recorded in ~/.config/omarchy/caps-lock.conf; the
+-- 20-caps-lock module restores this after `omarchy refresh hyprland`.
 -- The keymap is a full us,ru keymap, so regenerate it (see the header there)
 -- if the layouts change.
 hl.config({

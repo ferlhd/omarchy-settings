@@ -95,16 +95,51 @@ copy_to_repo() {
     strip_clipboard_block "$src" >"$tmp"
     mv -- "$tmp" "$dest"
   elif [[ $dest == "$SETTINGS_DIR/.config/hypr/input.lua" ]]; then
-    local tmp
+    local stripped tmp
+    stripped=$(mktemp "$(dirname -- "$dest")/.capture.XXXXXX")
     tmp=$(mktemp "$(dirname -- "$dest")/.capture.XXXXXX")
-    # Keep the keymap path portable instead of baking in this user's $HOME.
+
+    # Keep the keymap path portable instead of baking in this user's $HOME,
+    # and drop the module's repair block when the saved file still has the
+    # normal kb_file setting.
     awk '
+      /^-- >>> omarchy caps lock >>>$/ { skip = 1; next }
+      /^-- <<< omarchy caps lock <<<$/ { skip = 0; next }
+      skip { next }
       /^[[:space:]]*kb_file[[:space:]]*=[[:space:]]*"[^"]*\/\.config\/hypr\/keymap\.xkb"/ {
         sub(/"[^"]*\/\.config\/hypr\/keymap\.xkb"/, "(os.getenv(\"HOME\") or \"\") .. \"/.config/hypr/keymap.xkb\"")
       }
       { print }
-    ' "$src" >"$tmp"
-    mv -- "$tmp" "$dest"
+    ' "$src" | awk '
+      { line[NR] = $0 }
+      END {
+        last = NR
+        while (last > 0 && line[last] == "") last--
+        for (i = 1; i <= last; i++) print line[i]
+      }
+    ' >"$stripped"
+
+    if grep -qE '^[[:space:]]*kb_file[[:space:]]*=' "$stripped"; then
+      mv -- "$stripped" "$dest"
+      rm -f -- "$tmp"
+    else
+      # The repair block is the only place that restores kb_file; keep it.
+      awk '
+        /^[[:space:]]*kb_file[[:space:]]*=[[:space:]]*"[^"]*\/\.config\/hypr\/keymap\.xkb"/ {
+          sub(/"[^"]*\/\.config\/hypr\/keymap\.xkb"/, "(os.getenv(\"HOME\") or \"\") .. \"/.config/hypr/keymap.xkb\"")
+        }
+        { print }
+      ' "$src" | awk '
+        { line[NR] = $0 }
+        END {
+          last = NR
+          while (last > 0 && line[last] == "") last--
+          for (i = 1; i <= last; i++) print line[i]
+        }
+      ' >"$tmp"
+      mv -- "$tmp" "$dest"
+      rm -f -- "$stripped"
+    fi
   else
     cp -Lp -- "$src" "$dest"
   fi

@@ -103,6 +103,14 @@ apply_settings() {
       continue
     fi
 
+    # These are edited by modules when they repair a config. A symlink would
+    # make the module write into the repository, so copy them instead.
+    if ((RUN_MODULES)) && [[ $effective_mode == link ]]; then
+      case $rel in
+        .config/hypr/keymap.xkb | .config/hypr/input.lua) effective_mode=copy ;;
+      esac
+    fi
+
     if [[ $effective_mode == link ]]; then
       if [[ -L $target ]] &&
         [[ "$(readlink -f -- "$target" 2>/dev/null || true)" == "$(readlink -f -- "$src" 2>/dev/null || true)" ]]; then

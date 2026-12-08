@@ -35,7 +35,8 @@ cd omarchy-settings
 | Область | Файлы |
 | --- | --- |
 | Hyprland | `~/.config/hypr/hyprland.lua`, `bindings.lua`, `input.lua`, `monitors.lua`, `looknfeel.lua`, `autostart.lua`, `keymap.xkb`, `xdph.conf`, `hyprsunset.conf` |
-| Omarchy shell | `~/.config/omarchy/shell.json`, `shell.toml`, `extensions/omarchy-menu.jsonc`, `keyboard-layouts`, `branding/`, `hooks/theme-set.d/10-owe-sync` |
+| Omarchy shell | `~/.config/omarchy/shell.json`, `shell.toml`, `extensions/omarchy-menu.jsonc`, `keyboard-layouts`, `caps-lock.conf`, `branding/`, `hooks/theme-set.d/10-owe-sync` |
+| Caps Lock | `~/.config/omarchy/caps-lock.conf`, привязка `<CAPS>` в `keymap.xkb` и `input.lua` |
 | Терминалы | foot, Alacritty, Kitty, Ghostty |
 | Shell и TUI | `.bashrc`, Starship, tmux, btop, Neovim |
 | Ввод | раскладка `us,ru`, настройки Fcitx5 |
@@ -45,6 +46,15 @@ cd omarchy-settings
 кейкоды, чтобы universal copy/paste работал при включённой русской (или любой
 другой нелатинской) раскладке. Он идемпотентен и заменяет блок, оставшийся от
 старого отдельного установщика.
+
+Модуль `20-caps-lock.sh` закрепляет **Caps Lock как переключатель раскладки**:
+`<CAPS>` отображается в `ISO_Next_Group`, поэтому Caps Lock переключает `us` и
+`ru` из `~/.config/omarchy/keyboard-layouts` и никогда не работает как Caps
+Lock — даже с Shift. Настройка записана в
+`~/.config/omarchy/caps-lock.conf` (`CAPS_LOCK_MODE=layout`). Модуль также
+возвращает ссылку на `keymap.xkb` в `input.lua`, если её сбросил
+`omarchy refresh hyprland`. Если меняешь список раскладок, перегенерируй
+`keymap.xkb` по инструкции в его заголовке — строку `<CAPS>` модуль восстановит.
 
 ## Как сохранять изменения обратно
 
@@ -75,7 +85,7 @@ git push
 | --- | --- |
 | `./install.sh` | Применить все настройки и выполнить модули |
 | `./install.sh --dry-run` | Показать изменения, ничего не записывая |
-| `./install.sh --link` | Симлинки вместо копирования (кроме `bindings.lua`, который правит модуль) |
+| `./install.sh --link` | Симлинки вместо копирования (файлы, которые правят модули, копируются) |
 | `./install.sh --no-modules` | Только скопировать настройки, без `modules/` |
 | `./install.sh --only clipboard-fix` | Выполнить только подходящие модули |
 | `./install.sh --list` | Показать список файлов и модулей |
