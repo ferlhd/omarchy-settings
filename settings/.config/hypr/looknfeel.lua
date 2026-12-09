@@ -53,3 +53,6 @@
 --     column_width = 0.97,
 --   },
 -- })
+
+-- Use software cursor rendering to avoid uneven movement on the built-in display.
+hl.config({ cursor = { no_hardware_cursors = 1 } })
