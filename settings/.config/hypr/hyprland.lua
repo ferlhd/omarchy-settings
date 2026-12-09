@@ -31,11 +31,6 @@ require("default.hypr.toggles")
 -- Add any other personal Hyprland configuration below.
 -- o.window("qemu", { workspace = "5" })
 
--- BioShock Infinite: always open on the external monitor.
--- After launch, press SUPER+F once to let the compositor fullscreen it: the
--- game's own fullscreen mode renders black under XWayland.
-o.window({ class = "steam_app_8870" }, { monitor = "DP-2" })
-
 -- Reduce frame timing jitter in windowed mode on the built-in display.
 hl.config({
   decoration = { blur = { enabled = false } },
