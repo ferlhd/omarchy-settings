@@ -32,7 +32,8 @@ require("default.hypr.toggles")
 -- o.window("qemu", { workspace = "5" })
 
 -- Reduce frame timing jitter in windowed mode on the built-in display.
+-- new_render_scheduling is deliberately not used: it is experimental and
+-- preceded hard display hangs on this machine.
 hl.config({
   decoration = { blur = { enabled = false } },
-  render = { new_render_scheduling = true },
 })
