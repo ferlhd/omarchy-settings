@@ -28,6 +28,12 @@ cd omarchy-settings
 `install.sh` можно запускать повторно: одинаковые файлы не трогаются, а всё
 остальное перед заменой уходит в резервную копию.
 
+На свежей системе первому запуску нужен интернет и несколько минут: модуль
+bypass ставит bypass-omarchy и спрашивает URL подписки omavpn скрытым вводом
+(или берёт его из `OMAVPN_SUB_URL`), затем модуль Superwhisper скачивает около
+3 ГБ моделей и собирает `transcribe-cli` с Vulkan. Повторные запуски
+пропускают всё, что уже установлено.
+
 ## Что применяется
 
 Содержимое `settings/` повторяет структуру `$HOME`:
@@ -55,6 +61,70 @@ Lock — даже с Shift. Настройка записана в
 возвращает ссылку на `keymap.xkb` в `input.lua`, если её сбросил
 `omarchy refresh hyprland`. Если меняешь список раскладок, перегенерируй
 `keymap.xkb` по инструкции в его заголовке — строку `<CAPS>` модуль восстановит.
+
+Модуль `25-bypass.sh` выполняется первым и ставит **bypass-omarchy / omavpn**
+(панель «Обходы», VPN/TUN, zapret2, Re:filter и мост Telegram). На свежей
+машине без него ненадёжно доступны загрузки Superwhisper и Hugging Face.
+
+- Репозиторий bypass-omarchy берётся из
+  `ferlhd/VPN-TGWSProxy-Zapret-orchestrate` на закреплённом коммите
+  `0b08946…` (переопределяется через `BYPASS_REPO_URL` / `BYPASS_REPO_REF`;
+  `BYPASS_INSTALL_ARGS="--no-telegram"` или `"--no-zapret2"` передаются в его
+  `install.sh`).
+- URL подписки omavpn — секрет, он **не** хранится в этом репозитории. Если
+  `~/.config/omavpn/subscription` отсутствует, модуль спрашивает URL скрытым
+  вводом с терминала и сохраняет его с правами `0600`, либо берёт значение из
+  `OMAVPN_SUB_URL`. Без терминала и без `OMAVPN_SUB_URL` установка
+  останавливается с подсказкой.
+- Установщик bypass может один раз спросить пароль sudo/polkit (TUN-caps, хуки,
+  polkit-правило, при необходимости Telegram). После установки модуль ждёт
+  `omavpn-agent`, при необходимости загружает подписку, поднимает VPN/TUN и
+  проверяет, что он работает. Дальше загрузки Superwhisper идут через SOCKS-прокси
+  bypass (`127.0.0.1:10808`) и активный TUN-маршрут.
+- Если bypass-omarchy уже установлен, установщик пропускается; модуль только
+  проверяет агент, подписку и VPN.
+
+Запустить только bypass:
+
+```console
+./install.sh --only bypass
+```
+
+Модуль `30-superwhisper-local.sh` настраивает полностью локальную диктовку на
+русском и английском в Superwhisper:
+
+- **GigaAM Multilingual v2 Q4_K_M** распознаёт русскую и смешанную речь
+  (лучше окончания, `ё` и пунктуация, чем у Parakeet), язык определяется
+  автоматически.
+- **Parakeet Ultra Q4_K_M** заново распознаёт англоязычные фразы, чтобы
+  английские слова оставались латиницей, а не превращались в «Окей», «Вэйт»,
+  «Нот».
+- **S1 Mini** в режиме Offline отвечает за очистку, пунктуацию и тон
+  (`casual` … `formal`).
+- `transcribe-cli` собирается из закреплённого коммита
+  `handy-computer/transcribe.cpp` с Vulkan; если не хватает `cmake`, `gcc` или
+  `shaderc`, они ставятся через `omarchy-pkg-add`. Vulkan-Headers и
+  SPIRV-Headers скачиваются во временный каталог сборки и систему не трогают.
+- Обёртка ASR-воркера лежит в `modules/assets/superwhisper-asr-gigaam.py` и
+  устанавливается в `~/.local/bin/superwhisper-asr-gigaam`; systemd drop-in —
+  `~/.config/systemd/user/superwhisper.service.d/10-superwhisper-local.conf`.
+
+Модуль скачивает ~950 МБ дополнительных GGUF-моделей в
+`~/.local/share/superwhisper/models/`, подготавливает штатные Offline-модели
+Superwhisper, выбирает режим **Offline**, выставляет `language=en`
+(намеренно: GigaAM сам определяет язык речи, а `en` не даёт Superwhisper
+отключить S1 Mini для русского), `tone=semi-formal` и
+`autoPasteEnabled=true`, перезапускает сервис и проверяет, что ASR- и
+cleanup-воркеры готовы. Модуль идемпотентен. Запустить только его:
+
+```console
+./install.sh --only superwhisper-local
+```
+
+В интерфейсе и истории Superwhisper движок по-прежнему подписан как «Cohere
+Transcribe + S1 Mini» — это косметика, потому что ASR-воркер переопределён.
+Если Superwhisper не установлен, модуль ставит его через
+`omarchy-install-dictation-superwhisper --background`.
 
 ## Как сохранять изменения обратно
 

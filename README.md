@@ -28,6 +28,12 @@ cd omarchy-settings
 `install.sh` is safe to re-run: files that already match are left alone, and
 every other existing file is backed up before it is replaced.
 
+On a fresh install the first run needs network access and takes several minutes:
+the bypass module installs bypass-omarchy and asks for the omavpn subscription
+URL with hidden input (or reads `OMAVPN_SUB_URL`), then the Superwhisper module
+downloads about 3 GB of models and compiles `transcribe-cli` with Vulkan.
+Re-runs skip everything that is already present.
+
 ## What gets applied
 
 Everything lives under `settings/` and mirrors `$HOME`:
@@ -55,6 +61,71 @@ Shift held. The setting is recorded in `~/.config/omarchy/caps-lock.conf`
 `input.lua` after `omarchy refresh hyprland` resets that file. If you change the
 layout list, regenerate `keymap.xkb` as described in its header; the module then
 restores the `<CAPS>` line.
+
+The module `25-bypass.sh` runs first and installs **bypass-omarchy / omavpn**
+(the "Обходы" panel, VPN/TUN, zapret2, Re:filter and Telegram bridge). On a fresh
+machine Superwhisper and Hugging Face downloads are not reliably reachable from
+Russia without it.
+
+- It fetches bypass-omarchy from
+  `ferlhd/VPN-TGWSProxy-Zapret-orchestrate` at the pinned commit
+  `0b08946…` (`BYPASS_REPO_URL` / `BYPASS_REPO_REF` override it;
+  `BYPASS_INSTALL_ARGS="--no-telegram"` or `"--no-zapret2"` are passed to its
+  `install.sh`).
+- The omavpn subscription URL is a secret and is **not** stored in this
+  repository. If `~/.config/omavpn/subscription` is missing, the module asks
+  for it with hidden terminal input and writes it with mode `0600`, or takes
+  it from `OMAVPN_SUB_URL`. Without a terminal and without `OMAVPN_SUB_URL`,
+  installation stops with instructions.
+- The bypass installer may ask for sudo/polkit once (TUN capabilities, hooks,
+  polkit rule, optional Telegram). After installation the module waits for
+  `omavpn-agent`, loads the subscription if needed, starts the VPN/TUN and
+  verifies that it is up. The Superwhisper downloads then go through the bypass
+  SOCKS proxy (`127.0.0.1:10808`) and the active TUN route.
+- On a machine where bypass-omarchy is already installed, the installer is
+  skipped; the module only checks the agent, subscription and VPN.
+
+Run only the bypass part with:
+
+```console
+./install.sh --only bypass
+```
+
+The module `30-superwhisper-local.sh` sets up fully local Russian + English
+dictation in Superwhisper:
+
+- **GigaAM Multilingual v2 Q4_K_M** transcribes Russian and mixed speech
+  (better Russian endings, `ё` and punctuation than Parakeet), with automatic
+  language detection.
+- **Parakeet Ultra Q4_K_M** re-transcribes English-dominant phrases so English
+  words stay in Latin script instead of Cyrillic transliterations ("Окей",
+  "Вэйт").
+- **S1 Mini** in Superwhisper's Offline mode handles cleanup, punctuation and
+  tone (`casual` … `formal`).
+- `transcribe-cli` is built from a pinned `handy-computer/transcribe.cpp`
+  commit with Vulkan; if `cmake`, `gcc` or `shaderc` are missing,
+  `omarchy-pkg-add` installs them. Vulkan-Headers and SPIRV-Headers are fetched
+  into a temporary build directory and do not touch the system.
+- The ASR worker wrapper lives in `modules/assets/superwhisper-asr-gigaam.py`
+  and is installed to `~/.local/bin/superwhisper-asr-gigaam`; the systemd
+  drop-in is `~/.config/systemd/user/superwhisper.service.d/10-superwhisper-local.conf`.
+
+The module downloads ~950 MB of extra GGUF models to
+`~/.local/share/superwhisper/models/`, prepares Superwhisper's stock Offline
+models, selects **Offline** mode, sets `language=en` (intentional: GigaAM
+detects the spoken language itself, while `en` keeps S1 Mini enabled for
+Russian), `tone=semi-formal` and `autoPasteEnabled=true`, then restarts the
+service and checks that both ASR and cleanup workers are ready. It is
+idempotent. Run only this part with:
+
+```console
+./install.sh --only superwhisper-local
+```
+
+The Superwhisper UI and history still label the engine as "Cohere Transcribe +
+S1 Mini"; the label is cosmetic because the ASR worker is overridden. If
+Superwhisper is not installed, the module installs it through
+`omarchy-install-dictation-superwhisper --background`.
 
 ## Saving changes back
 
