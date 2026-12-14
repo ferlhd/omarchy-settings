@@ -90,6 +90,32 @@ Lock — даже с Shift. Настройка записана в
 ./install.sh --only bypass
 ```
 
+Модуль `26-bypass-routes.sh` после запуска bypass восстанавливает кастомные
+маршруты доменов omavpn (`~/.config/omavpn/route_overrides.json`), чтобы на
+свежей установке не настраивать их заново вручную. Он идемпотентен и
+перезапускает VPN только если маршрут действительно изменился:
+
+- **Напрямую (`direct`):** `reddit.com`, `redd.it`, `redditstatic.com`,
+  `redditmedia.com`, `redditinc.com`, `reddithelp.com`, `redditblog.com`,
+  `snooguts.net` — часть VPN-нод отдаёт Reddit `403 You've been blocked by
+  network security`, а прямой путь работает.
+- **Через VPN (`proxy`):** группа доменов YouTube (`youtube.com`, `youtu.be`,
+  `ytimg.com`, `googlevideo.com`, `ggpht.com`, `youtube-nocookie.com`,
+  `youtubekids.com`, `youtubegaming.com`, `youtubeeducation.com`,
+  `youtubemusic.com`, `ytstatic.com`), `discord.com`, `api.telegram.org`,
+  Superwhisper (`superwhisper.com`, `api.superwhisper.com`,
+  `models.superwhisper.com`) и Hugging Face (`huggingface.co`,
+  `us.aws.cdn.hf.co`).
+- `youtubei.googleapis.com` и `youtube.googleapis.com` всегда идут через VPN
+  по встроенному правилу bypass-omarchy `ALWAYS_PROXY_DOMAINS`, оверрайды для
+  них не нужны.
+
+Запустить только восстановление маршрутов:
+
+```console
+./install.sh --only bypass-routes
+```
+
 Модуль `30-superwhisper-local.sh` настраивает полностью локальную диктовку на
 русском и английском в Superwhisper:
 

@@ -91,6 +91,33 @@ Run only the bypass part with:
 ./install.sh --only bypass
 ```
 
+The module `26-bypass-routes.sh` restores the custom omavpn domain routes
+(`~/.config/omavpn/route_overrides.json`) after the bypass module started the
+VPN, so the per-site routing does not have to be re-created by hand on a fresh
+install. It is idempotent and only restarts the VPN when a route actually
+changed:
+
+- **Direct:** `reddit.com`, `redd.it`, `redditstatic.com`, `redditmedia.com`,
+  `redditinc.com`, `reddithelp.com`, `redditblog.com`, `snooguts.net` — several
+  VPN nodes return 403 `You've been blocked by network security` for Reddit,
+  while the direct path works.
+- **Via VPN (`proxy`):** the YouTube domain group (`youtube.com`, `youtu.be`,
+  `ytimg.com`, `googlevideo.com`, `ggpht.com`, `youtube-nocookie.com`,
+  `youtubekids.com`, `youtubegaming.com`, `youtubeeducation.com`,
+  `youtubemusic.com`, `ytstatic.com`), `discord.com`, `api.telegram.org`,
+  Superwhisper (`superwhisper.com`, `api.superwhisper.com`,
+  `models.superwhisper.com`) and Hugging Face (`huggingface.co`,
+  `us.aws.cdn.hf.co`).
+- `youtubei.googleapis.com` and `youtube.googleapis.com` always go through VPN
+  via bypass-omarchy's built-in `ALWAYS_PROXY_DOMAINS`; they do not need
+  overrides here.
+
+Run only the route restore with:
+
+```console
+./install.sh --only bypass-routes
+```
+
 The module `30-superwhisper-local.sh` sets up fully local Russian + English
 dictation in Superwhisper:
 
